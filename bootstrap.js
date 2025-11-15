@@ -1,60 +1,40 @@
-require('dotenv').config();
-const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
+const moduleAlias = require('module-alias');
 
-// Reads a single Secrets Manager secret (JSON or string) and injects into process.env
-async function loadSecretsToEnv({
-  secretId,
-  prefix = '',
-  optional = false,
-  region = 'eu-central-1',
-} = {}) {
-  const client = new SecretsManagerClient({ region });
 
-  try {
-    const { SecretString, SecretBinary } = await client.send(
-      new GetSecretValueCommand({ SecretId: secretId })
-    );
+moduleAlias.addAliases({
+  // Core Modules
+  '@app-core/validator': `${__dirname}/core/validator-vsl`,
+  '@app-core/errors': `${__dirname}/core/errors`,
+  '@app-core/logger': `${__dirname}/core/logger`,
+  '@app-core/security': `${__dirname}/core/security`,
+  '@app-core/mongoose': `${__dirname}/core/mongoose`,
+  '@app-core/randomness': `${__dirname}/core/randomness`,
+  '@app-core/queue': `${__dirname}/core/queue`,
+  '@app-core/server': `${__dirname}/core/express`,
+  '@app-core/repository-factory': `${__dirname}/core/repository-factory`,
+  
+  // Application Modules
+  '@app/messages': `${__dirname}/messages`,
+  '@app/services': `${__dirname}/services`,
+  '@app/middlewares': `${__dirname}/middlewares`,
+  '@app/repository': `${__dirname}/repository`,
+  '@app/models': `${__dirname}/models`,
+  '@app/mock-models': `${__dirname}/mock-models`,
+});
 
-    let payload;
-    if (SecretString) {
-      // If JSON, merge each key; if plain string, set under SECRET
-      try {
-        const obj = JSON.parse(SecretString);
-        payload = obj && typeof obj === 'object' ? obj : { SECRET: SecretString };
-      } catch {
-        payload = { SECRET: SecretString };
-      }
-    } else if (SecretBinary) {
-      payload = { SECRET_BINARY: Buffer.from(SecretBinary, 'base64').toString('ascii') };
-    } else {
-      payload = {};
-    }
 
-    Object.entries(payload).forEach(([k, v]) => {
-      const key = prefix ? `${prefix}${k}` : k;
-      if (process.env[key] == null) process.env[key] = String(v);
-    });
-  } catch (err) {
-    if (!optional) {
-      console.error('Failed to load secrets:', err);
-      process.exit(1);
-    } else {
-      console.warn('Secrets optional; continuing. Error:', err.message);
-    }
+const app = require('./app');
+
+// Example minimal server start (replace with your actual server boot logic)
+try {
+  const PORT = process.env.PORT || 3000;
+  if (app && app.listen) {
+      app.listen(PORT, () => {
+          console.log(`Server listening on port ${PORT}`);
+      });
+  } else {
+      console.log('Aliases configured. Running main app logic...');
   }
+} catch (error) {
+    console.error('Fatal error during application bootstrap:', error.message);
 }
-
-(async () => {
-  if (process.env.USE_SECRETS_MANAGER) {
-    await loadSecretsToEnv({
-      prefix: '',
-      optional: process.env.NODE_ENV !== 'production',
-      region: process.env.AWS_REGION || 'eu-central-1',
-      secretId: process.env.SECRETS_MANAGER_ID || 'myapp/staging',
-    });
-
-    process.env.__ALREADY_BOOTSTRAPPED_ENVS = true;
-  }
-  // eslint-disable-next-line global-require
-  require('./app');
-})();
